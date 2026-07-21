@@ -1,0 +1,311 @@
+=================================================================
+         CYBERARK — ИСТОРИЯ РАЗРАБОТКИ / ПРОТОКОЛ СЕССИИ
+=================================================================
+
+ДАТА НАЧАЛА: 20 июля 2026
+ПРОЕКТ: CyberArk — 2D платформер в стиле киберпанк
+ДВИЖОК: Phaser 4.2.1
+ПАПКА ПРОЕКТА: C:\Users\User\Desktop\CyberArk
+
+=================================================================
+  СТРУКТУРА ФАЙЛОВ
+=================================================================
+
+CyberArk/
+├── index.html
+├── game.js
+├── package.json
+├── ПРОТОКОЛ_СЕССИИ.txt
+├── scenes/
+│   ├── SaveSystem.js
+│   ├── BootScene.js
+│   ├── MenuScene.js
+│   ├── CharacterScene.js
+│   ├── GameScene.js
+│   ├── GameOverScene.js
+│   └── VictoryScene.js
+├── styles/
+│   └── style.css
+├── assets/
+│   ├── sprites/player/
+│   ├── sprites/enemies/
+│   ├── sprites/tiles/
+│   ├── sprites/ui/
+│   └── audio/
+└── saves/
+
+=================================================================
+  ФАЙЛЫ — ОПИСАНИЕ
+=================================================================
+
+index.html — точка входа, подключает скрипты в порядке:
+phaser.min.js → SaveSystem → BootScene → MenuScene →
+CharacterScene → GameScene → GameOverScene → VictoryScene → game.js
+
+game.js — конфигурация Phaser:
+- Canvas 960x640
+- pixelArt: true
+- Arcade физика, гравитация 900
+- CYBER.colors — палитра цветов
+- scene: [BootScene, MenuScene, CharacterScene, GameScene, GameOverScene, VictoryScene]
+- Scale: FIT + CENTER_BOTH
+
+styles/style.css:
+- Чёрный фон (#05050f)
+- Canvas container 100vw x 100vh
+- Canvas: cyan border + glow box-shadow
+- image-rendering: pixelated
+- display: flex; justify-content: center; align-items: center
+
+scenes/SaveSystem.js — localStorage save/load:
+- createSave(config), saveGame(save), loadBySlot(slot), deleteSave(slot)
+- hasAnySave(), loadLatest(), getAllSaves()
+- MAX_SLOTS = 3
+
+scenes/BootScene.js — начальная загрузка + текстуры:
+- makePixelArt(key, w, h, rows, palette) — рисует текстуру по ASCII-массиву
+- Текстуры: player_stand, enemy_drone, enemy_bot, tile_ground,
+  tile_platform, bullet, katana_slash, bar_bg
+
+scenes/MenuScene.js — главное меню:
+- Заголовок "CYBERARK" с glitch effect
+- Кнопки: НОВАЯ ИГРА, ПРОДОЛЖИТЬ, ЗАГРУЗИТЬ ИГРУ, ВЫХОД
+- Hover-эффекты, неактивные кнопки если нет сохранений
+- Scanline эффект
+
+scenes/CharacterScene.js — создание персонажа:
+- Ввод имени (клик → печатать → Enter)
+- 5 категорий: волосы, кожа, глаза, одежда, акцент
+- Стрелки ← → переключают цвет, ↑ ↓ категорию
+- Предпросмотр персонажа
+- Кнопки НАЧАТЬ ИГРУ / НАЗАД
+
+scenes/GameScene.js — основной геймплей:
+(подробности ниже)
+
+scenes/GameOverScene.js — экран смерти:
+- "SYSTEM FAILURE" с glitch
+- Кнопки: ЗАНОВО, В МЕНЮ
+
+scenes/VictoryScene.js — экран победы:
+- "MISSION COMPLETE"
+- Статистика: score, operative name, level
+- Glitch text "DATA UPLOADING TO NEXUS..."
+- Кнопки: NEW GAME, MAIN MENU
+
+=================================================================
+  GAMEScene.js — ПОДРОБНОЕ ОПИСАНИЕ
+=================================================================
+
+--- ИНИЦИАЛИЗАЦИЯ ---
+- init(data): получает save из предыдущей сцены
+- create(): вызывает все create-методы по порядку
+- Переменные: score, health(100), maxHealth(100), energy(100),
+  maxEnergy(100), isAttacking, attackCooldown, shootCooldown,
+  facingRight, isDead, playerInvulnerable, playerBlocking, playerState
+
+--- ГЕНЕРАЦИЯ ТЕКСТУР ---
+- generatePlayerTextures(): использует save.colors для палитры
+  * player_idle (12x16) — статичная стойка
+  * player_walk1 (12x16) — левая нога вперед
+  * player_walk2 (12x16) — правая нога вперед
+  * player_jump (12x16) — прыжок
+  * player_attack (12x16) — рука вперед с катаной
+  * player_block (12x16) — блок с барьером (руки подняты)
+  Палитра: C=outfit dark, H=hair, F=eyes, E=accent,
+  O=outfit, S=shoes, K=skin, A=accent(для барьера)
+
+- generateBossTextures(): палитра M/D/W/E/A/S/H/F/Y/R/G/B
+  * boss_idle (48x36) — механический дракон, покой
+  * boss_fire (48x36) — пасть открыта, пламя
+  * boss_charge (48x36) — наклон вперёд, рывок
+  * boss_fireball (10x10) — жёлто-оранжевый снаряд
+  * boss_fireball2 (10x10) — красно-оранжевый снаряд
+
+- makePixelArt(key, w, h, rows, palette): проверяет textures.exists,
+  удаляет старую, рисует через graphics.fillRect, generateTexture
+
+--- АНИМАЦИИ ---
+- player_idle: 1 кадр, repeat -1
+- player_walk: 4 кадра (walk1→idle→walk2→idle), 8fps, repeat -1
+- player_jump: 1 кадр, repeat 0
+- player_attack: 2 кадра (attack→idle), 6fps, repeat 0
+- player_block: 1 кадр, repeat 0
+
+--- УРОВЕНЬ ---
+- createLevel(): ground тайлы 64px с шагом, 20 платформ
+- createBackground(): здания + окна + neon полосы, scrollFactor 0.3
+- createPlayer(): sprites 12x16, setScale(4), drag 800
+- createEnemies(): 13 врагов (дроны x400-4800, боты x1200-5200)
+- createBullets(): bullets group + katanaZone (80x60 invisible)
+- createCamera(): follow lerp 0.08, bounds 6400x640
+
+--- УПРАВЛЕНИЕ ---
+- A/D/←/→ — движение (240 px/s)
+- W/↑/Space — прыжок (-480 Y)
+- Z — катана (35 урона, -15 энергии, 350ms cooldown)
+- X — пистолет (15 урона, -8 энергии, 250ms cooldown)
+- S — блок (полный иммунитет к урону, -40 энергии/сек)
+- ESC — автосохранение + меню
+
+--- СИСТЕМА БЛОКА ---
+- playerBlocking: true/false
+- Активация: удержание S на земле, энергия > 5
+- Деактивация: отпускание S или энергия = 0
+- Визуал: showBarrier() — пульсирующий cyan круг (tween)
+- При блоке: нельзя двигаться, прыжать, атаковать
+- При получении урона в блоке: "BLOCKED" текст, враг отталкивается
+- Блок работает против: врагов, огненных шаров босса, касания босса
+- hideBarrier(): вызывается при смерти, ESC, снятии блока
+
+--- СИСТЕМА БОССА ---
+- Босс: MCH-Dragon MK.IV
+- Спавн: x=6500, body setSize(30,24) setOffset(10,6), scale 5
+- Арена: 5400-6400, камера фиксируется, мир блокируется
+- Триггер: игрок пересекает x > 5500
+- Вступление: камера панорамирует → босс появляется из-за края
+
+- Босс AI:
+  * HP: 500, фазы по % HP
+  * Фаза 1 (100-60%): fireball (3 снаряда с паузой 200ms)
+  * Фаза 2 (60-30%): + charge (откат + рывок 500px)
+  * Фаза 3 (30-0%): + fire rain (5 снарядов сверху на игрока)
+
+- Attack cooldowns:
+  * Фаза 1: 2500ms + random(0-800)
+  * Фаза 2: 1800ms + random(0-800)
+  * Фаза 3: 1200ms + random(0-800)
+
+- Фазовые переходы: camera shake + мигание босса + текст
+- Босс парит: sin(time * 0.002) * 15 по Y
+
+- Урон боссу:
+  * Катана (Z): 20 урона
+  * Пистолет (X): 30 урона
+  * Оба проверяют bossActive
+
+- Урон игроку:
+  * Касание босса: 15 урона (обычный) / 40 урона (рит)
+  * Огненный шар: 20 урона
+  * Блок полностью поглощает
+
+- Смерть босса: +500 очков, explosion particles, camera fade,
+  переход в VictoryScene через 3 сек
+
+--- HUD ---
+- HP bar: полоска + числовое значение
+- Energy bar: полоска
+- Score: SCORE: N
+- Name: имя из сохранения
+- Weapon indicator: // КАТАНА / // ПИСТОЛЕТ
+- Controls hint: внизу экрана
+
+--- ПРОЧЕЕ ---
+- Автосохранение каждые 30 секунд
+- Убийство врага: +20 (дрон) / +50 (бот) очков + particles
+- Damage numbers: всплывающие тексты
+- Invulnerability frames после урона (1.5 сек для врагов)
+
+=================================================================
+  ЦВЕТОВАЯ ПАЛИТРА (CYBER.colors)
+=================================================================
+
+bgDark: 0x05050f
+bgPanel: 0x0a0a1a
+bgPanelLight: 0x12122a
+neonCyan: 0x00ffff
+neonMagenta: 0xff00ff
+neonPink: 0xff1493
+neonGreen: 0x00ff41
+neonYellow: 0xffff00
+neonOrange: 0xff6600
+neonRed: 0xff0033
+textWhite: '#e0e0ff'
+textDim: '#6666aa'
+textCyan: '#00ffff'
+textMagenta: '#ff00ff'
+textGreen: '#00ff41'
+textRed: '#ff0033'
+textYellow: '#ffff00'
+
+=================================================================
+  УПРАВЛЕНИЕ В ИГРЕ
+=================================================================
+
+Движение:   A / D / ← / →
+Прыжок:     W / ↑ / Пробел
+Катана:     Z (ближний бой, 35 урона)
+Пистолет:   X (дальний бой, 15 урона)
+Блок:       S (зажать, полный иммунитет, -40 энергии/сек)
+Пауза:      ESC (автосохранение + меню)
+
+=================================================================
+  ИЗВЕСТНЫЕ ПРОБЛЕМЫ / ОСОБЕННОСТИ
+=================================================================
+
+1. Зависание при нажатии "ЗАНОВО" в GameOverScene:
+   - Причина: this.anims.create() с дублирующимися ключами
+     при перезапуске сцены (анимации глобальные)
+   - Статус: НЕ ИСПРАВЛЕНО (пользователь откатил исправление)
+
+2. Босс — моделирование:
+   - Текстура 48x36 при scale 5 = 240x180 визуально
+   - Hitbox: setSize(30,24) + setOffset(10,6) = точное совпадение
+     с телом дракона (30*5=150x24*5=120 в мировых координатах)
+   - Босс появляется внутри арены (x=6500→6100)
+
+3. Позиционирование текстур:
+   - Босс: текстура 48x36,大部分 — точки (прозрачные),
+     реальный дракон занимает ~20x24 в центре
+   - Игрок: текстура 12x16, scale 4 = 48x64 визуально
+
+=================================================================
+  ЧТО УЖЕ СДЕЛАНО (чек-лист)
+=================================================================
+
+[x] Инициализация проекта (npm, Phaser 4.2.1)
+[x] Полная структура папок
+[x] SaveSystem (localStorage, 3 слота, автосохранение)
+[x] BootScene (текстуры, makePixelArt)
+[x] MenuScene (неоновое меню, hover-эффекты)
+[x] CharacterScene (кастомизация: имя + 5 категорий цветов)
+[x] GameScene (полный геймплей)
+    [x] Движение + прыжок
+    [x] Катана (Z) — AOE зона + slash визуал
+    [x] Пистолет (X) — пуля + muzzle flash
+    [x] Блок (S) — барьер + иммунитет + трата энергии
+    [x] Враги: дроны (AI следуют) + боты (патруль)
+    [x] HUD: HP, Energy, Score, Name, Weapon
+    [x] Камера: follow + bounds
+    [x] Уровень: ground + 20 платформ + фон
+    [x] Генерация текстур игрока по save.colors
+    [x] Анимации: idle, walk, jump, attack, block
+    [x] Босс: MCH-Dragon MK.IV, 3 фазы, fireball/charge/rain
+    [x] Boss HP bar + phase transitions
+    [x] Victory scene после убийства босса
+[x] GameOverScene (retry + menu)
+[x] VictoryScene (статистика + new game + menu)
+[x] Fullscreen canvas (FIT mode, CSS 100vw x 100vh)
+
+=================================================================
+  ЧЕГО ЕЩЁ НЕТ / ПЛАНЫ
+=================================================================
+
+- Звуки и музыка
+- Больше уровней
+- Система предметов / магазин
+- UI для загрузки (список сохранений с превью)
+- Упаковка в EXE через Electron
+- Дополнительное оружие
+- Исправление зависания при "ЗАНОВО" (дублирование анимаций)
+
+=================================================================
+  ДЛЯ ПРОДОЛЖЕНИЯ РАБОТЫ — СПРОСИ МЕНЯ
+=================================================================
+
+"Продолжаем CyberArk — смотри протокол сессии"
+и я продолжу с того места где остановились.
+
+=================================================================
+  ДАТА ПОСЛЕДНЕГО ОБНОВЛЕНИЯ: 20 июля 2026
+=================================================================

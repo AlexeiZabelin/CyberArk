@@ -1,0 +1,35 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+@font-face {
+    font-family: 'Cyber';
+    src: local('Courier New');
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    background-color: #05050f;
+    overflow: hidden;
+    font-family: 'Courier New', monospace;
+}
+
+#game-container {
+    width: 100vw;
+    height: 100vh;
+    border: 2px solid #00ffff;
+    box-shadow:
+        0 0 10px #00ffff44,
+        0 0 30px #00ffff22,
+        inset 0 0 10px #00ffff11;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
+
+canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
